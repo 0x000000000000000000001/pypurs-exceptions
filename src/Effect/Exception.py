@@ -1,4 +1,3 @@
-# pypurs: raw
 import traceback
 
 
@@ -8,16 +7,15 @@ class _PsError(Exception):
         self.ps_message = msg
         self.ps_name = name
         self.ps_cause = cause
-        self.ps_stack = "".join(traceback.format_stack()[:-1]) + f"{name}: {msg}\n"
 
     def __str__(self) -> str:
         return f"{self.ps_name}: {self.ps_message}" if self.ps_message else self.ps_name
 
 
 def showErrorImpl(err):
-    stack = getattr(err, "ps_stack", None)
-    if stack:
-        return stack
+    tb = getattr(err, "__traceback__", None)
+    if tb is not None:
+        return "".join(traceback.format_exception(type(err), err, tb))
     return str(err)
 
 
@@ -25,18 +23,12 @@ def error(msg):
     return _PsError(msg)
 
 
-def errorWithCause(msg):
-    def _g(cause):
-        return _PsError(msg, cause=cause)
-
-    return _g
+def errorWithCause(msg, cause):
+    return _PsError(msg, cause=cause)
 
 
-def errorWithName(msg):
-    def _g(err_name):
-        return _PsError(msg, name=err_name)
-
-    return _g
+def errorWithName(msg, err_name):
+    return _PsError(msg, name=err_name)
 
 
 def message(e):
@@ -55,36 +47,19 @@ def name(e):
     return "Error"
 
 
-def stackImpl(just):
-    def _g1(nothing):
-        def _g2(e):
-            st = getattr(e, "ps_stack", None)
-            if st:
-                return just(st)
-            if getattr(e, "__traceback__", None) is not None:
-                return just("".join(traceback.format_exception(type(e), e, e.__traceback__)))
-            return nothing
-
-        return _g2
-
-    return _g1
+def stackImpl(just, nothing, e):
+    tb = getattr(e, "__traceback__", None)
+    if tb is not None:
+        return just("".join(traceback.format_exception(type(e), e, tb)))
+    return nothing
 
 
 def throwException(e):
-    def _eff():
-        raise e
-
-    return _eff
+    raise e
 
 
-def catchException(c):
-    def _g(t):
-        def _eff():
-            try:
-                return t()
-            except Exception as exc:
-                return c(exc)()
-
-        return _eff
-
-    return _g
+def catchException(c, t):
+    try:
+        return t()
+    except Exception as exc:
+        return c(exc)()
